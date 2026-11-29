@@ -75,3 +75,16 @@ def get_convo_lock(convo_id: str) -> asyncio.Lock:
 
 def seen_tool_call_ids(convo_id: str) -> set[str]:
     return _seen_tool_call_ids.setdefault(convo_id, set())
+
+
+def seed_processed_message_ids(convo_id: str, events: list[dict]) -> None:
+    """Restore dedup set from persisted user messages after a server restart."""
+    existing = processed_message_ids.setdefault(convo_id, set())
+    if existing:
+        return
+    for evt in events:
+        if evt.get("type") != "user-message":
+            continue
+        mid = evt.get("message_id")
+        if isinstance(mid, str) and mid.strip():
+            existing.add(mid.strip())

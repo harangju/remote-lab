@@ -23,7 +23,7 @@ from backend.data import storage
 from backend.data.models import ConvoStatus
 from backend.data.protocol import AgentStart, AuthOk, Compacted, Error, MessageAck, Running, SkillResult, Sync, VoiceState, VoiceTranscript
 from backend.runtime.runner import build_multimodal_prompt, run_agent_task, run_bash_command_task
-from backend.runtime.state import RunState, get_session, processed_message_ids, seen_tool_call_ids, sessions
+from backend.runtime.state import RunState, get_session, processed_message_ids, seed_processed_message_ids, seen_tool_call_ids, sessions
 from backend.voice.stt import DeepgramSTTSession
 
 
@@ -165,6 +165,8 @@ def create_ws_handler(
                         tc_id = evt.get("tool_call_id")
                         if tc_id:
                             existing_tc_ids.add(tc_id)
+
+            seed_processed_message_ids(convo_id, _get_cached_messages())
 
             existing_run = session.run
             has_active_run = bool(existing_run and existing_run.status == "running")

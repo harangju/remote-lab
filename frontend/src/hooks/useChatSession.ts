@@ -200,10 +200,7 @@ export function useChatSession(projectId?: string, convId?: string) {
     setAutonomousToolsEnabled(rebuilt.autonomousToolsEnabled);
     setHasMoreHistory(detail.has_more);
     setHistoryCursor(detail.next_before);
-    setMessages((prev) => {
-      const pending = prev.filter((msg) => msg.pending);
-      return [...rebuilt.messages, ...pending];
-    });
+    setMessages(rebuilt.messages);
     setMeta(rebuilt.meta);
     blocksRef.current = [];
     setStreamBlocks([]);
@@ -232,6 +229,10 @@ export function useChatSession(projectId?: string, convId?: string) {
       setLoadingOlder(false);
     }
   }, [convId, loadingOlder, hasMoreHistory, historyCursor, agents]);
+
+  useEffect(() => {
+    syncPendingMessages([]);
+  }, [convId, syncPendingMessages]);
 
   useEffect(() => {
     reloadConversation().catch((e) => setError(e.message));

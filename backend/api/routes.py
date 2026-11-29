@@ -403,6 +403,11 @@ def create_api_router(*, check_token, resolve_project_file):
                     path=f"/api/projects/{project_id}/files/",
                     httponly=True, samesite="strict", secure=request.url.scheme == "https",
                 )
+            response.headers["Content-Disposition"] = f'inline; filename="{target.name}"'
+            response.headers["X-Frame-Options"] = "SAMEORIGIN"
+            response.headers["Content-Security-Policy"] = "default-src 'self' 'unsafe-inline' data: blob:; connect-src 'none'; frame-ancestors 'self'; form-action 'none'"
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["Cache-Control"] = "no-cache"
             return response
         return FileResponse(target, media_type=media_type or "application/octet-stream")
 

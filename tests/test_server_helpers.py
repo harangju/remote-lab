@@ -5,6 +5,22 @@ from pathlib import Path
 from fastapi import HTTPException
 
 
+def test_seed_processed_message_ids_restores_dedup_from_events():
+    from backend.runtime.state import processed_message_ids, seed_processed_message_ids
+
+    processed_message_ids.clear()
+    convo_id = "convo-seed-test"
+    events = [
+        {"type": "user-message", "role": "user", "content": "hi", "message_id": "msg-1"},
+        {"type": "assistant-message", "role": "assistant", "content": "hello"},
+        {"type": "user-message", "role": "user", "content": "again", "message_id": "msg-2"},
+    ]
+    seed_processed_message_ids(convo_id, events)
+    assert processed_message_ids[convo_id] == {"msg-1", "msg-2"}
+    seed_processed_message_ids(convo_id, events)
+    assert processed_message_ids[convo_id] == {"msg-1", "msg-2"}
+
+
 def test_check_token_requires_exact_match(server_module):
     server = server_module
     server.WS_TOKEN = "secret-token"

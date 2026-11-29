@@ -94,6 +94,26 @@ def test_empty_updates_are_rejected(client, auth_headers, tmp_path: Path):
     assert patch_response.status_code == 400
 
 
+def test_path_html_preview_sets_sandbox_headers(client, auth_headers, tmp_path: Path):
+    project = create_project(client, auth_headers, tmp_path)
+    project_id = project["id"]
+    write_response = client.post(
+        f"/api/projects/{project_id}/file",
+        headers=auth_headers,
+        json={"path": "index.html", "content": "<html><body>hello</body></html>"},
+    )
+    assert write_response.status_code == 200
+
+    response = client.get(
+        f"/api/projects/{project_id}/files/index.html",
+        headers=auth_headers,
+        params={"token": "test-token"},
+    )
+    assert response.status_code == 200
+    assert "Content-Security-Policy" in response.headers
+    assert response.headers.get("Referrer-Policy") == "no-referrer"
+
+
 def test_conversation_pagination_endpoint(client, auth_headers, tmp_path: Path, storage_module):
     project = create_project(client, auth_headers, tmp_path)
     convo_response = client.post(
