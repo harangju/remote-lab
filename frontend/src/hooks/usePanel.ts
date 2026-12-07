@@ -69,6 +69,16 @@ function isPreviewOnlyPath(path: string): boolean {
   return lower.endsWith(".pdf") || lower.endsWith(".docx") || lower.endsWith(".html") || lower.endsWith(".htm");
 }
 
+function loadRecentHistory(storageKey: string | null): string[] {
+  if (!storageKey) return [];
+  try {
+    const stored = localStorage.getItem(storageKey);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function usePanel(projectId: string | undefined): PanelState & PanelActions {
   const [file, setFile] = useState<PanelFile | null>(null);
   const [editMode, setEditModeRaw] = useState(false);
@@ -85,20 +95,27 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
   const dirtyRef = useRef(false);
   const openRequestIdRef = useRef(0);
   const storageKey = projectId ? `recentFiles:${projectId}` : null;
-  const historyRef = useRef<string[]>(null!);
-  if (historyRef.current === null) {
-    if (storageKey) {
-      try {
-        const stored = localStorage.getItem(storageKey);
-        historyRef.current = stored ? JSON.parse(stored) : [];
-      } catch { historyRef.current = []; }
-    } else {
-      historyRef.current = [];
-    }
-  }
-  const historyIndexRef = useRef(historyRef.current.length - 1);
+  const historyRef = useRef<string[]>(loadRecentHistory(storageKey));
+  const historyIndexRef = useRef(Math.max(0, historyRef.current.length - 1));
   const navigatingRef = useRef(false);
   const [historyVersion, setHistoryVersion] = useState(0);
+
+  // Reset open file and file history when switching projects (same route, new projectId).
+  useEffect(() => {
+    historyRef.current = loadRecentHistory(storageKey);
+    historyIndexRef.current = Math.max(0, historyRef.current.length - 1);
+    setHistoryVersion((v) => v + 1);
+    openRequestIdRef.current += 1;
+    setFile(null);
+    setEditModeRaw(false);
+    setDirty(false);
+    setSaveError(null);
+    setExternalChange(false);
+    originalContentRef.current = "";
+    latestContentRef.current = "";
+    setFileList(null);
+    setShowFileFinder(false);
+  }, [projectId, storageKey]);
 
   // Persist file history to localStorage
   useEffect(() => {
@@ -240,15 +257,18 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
   const saveFile = useCallback(async (content?: string) => {
     const currentFile = fileRef.current;
     if (!projectId || !currentFile) return;
+    if (currentFile.projectId !== projectId) {
+      throw new Error("This file belongs to another project. Close it and open again from the current project.");
+    }
     const latestContent = content ?? latestContentRef.current;
     setSaving(true);
     try {
-      const diskFile = await readFile(projectId, currentFile.path);
+      const diskFile = await readFile(currentFile.projectId, currentFile.path);
       if (diskFile.content !== originalContentRef.current) {
         setExternalChange(true);
         throw new FileSaveConflictError("Could not save because the file changed on disk and your editor is no longer aligned. Reload and try again.");
       }
-      await writeFile(projectId, currentFile.path, latestContent);
+      await writeFile(currentFile.projectId, currentFile.path, latestContent);
       originalContentRef.current = latestContent;
       latestContentRef.current = latestContent;
       setFile((prev) => prev && prev.path === currentFile.path ? { ...prev, content: latestContent } : prev);
