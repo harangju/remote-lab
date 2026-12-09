@@ -43,6 +43,40 @@ def test_project_file_crud_and_listing(client, auth_headers, tmp_path: Path):
     assert "src/app.py" in list_response.json()["files"]
 
 
+def test_bash_complete_does_not_leak_paths_outside_project(client, auth_headers, tmp_path: Path):
+    outer = tmp_path / "outer-secret"
+    outer.mkdir()
+    (outer / "leak.txt").write_text("secret\n")
+    project_path = outer / "project"
+    project_path.mkdir()
+    (project_path / "inside.txt").write_text("ok\n")
+
+    response = client.post(
+        "/api/projects",
+        headers=auth_headers,
+        json={"name": "Nested", "path": str(project_path)},
+    )
+    assert response.status_code == 201
+    project_id = response.json()["id"]
+
+    traversal = client.get(
+        f"/api/projects/{project_id}/bash-complete",
+        headers=auth_headers,
+        params={"input": "!cat ../", "pos": len("!cat ../")},
+    )
+    assert traversal.status_code == 200
+    assert traversal.json()["completions"] == []
+
+    ok = client.get(
+        f"/api/projects/{project_id}/bash-complete",
+        headers=auth_headers,
+        params={"input": "!cat ./in", "pos": len("!cat ./in")},
+    )
+    assert ok.status_code == 200
+    assert any(c.rstrip("/").endswith("inside.txt") for c in ok.json()["completions"])
+    assert not any("leak" in c for c in ok.json()["completions"])
+
+
 def test_file_endpoints_block_path_traversal(client, auth_headers, tmp_path: Path):
     project = create_project(client, auth_headers, tmp_path)
     project_id = project["id"]

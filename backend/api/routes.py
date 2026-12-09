@@ -28,6 +28,33 @@ _EXCLUDED_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".next
 _bearer = HTTPBearer()
 
 
+def _bash_complete_prefix_allowed(prefix: str) -> bool:
+    if prefix.startswith("/"):
+        return False
+    return ".." not in prefix.split("/")
+
+
+def _bash_complete_candidate_inside(project_path: Path, candidate: str) -> bool:
+    project_resolved = project_path.resolve()
+    try:
+        resolved = (project_path / candidate).resolve()
+    except OSError:
+        return False
+    if resolved == project_resolved:
+        return True
+    return resolved.is_relative_to(project_resolved)
+
+
+def _filter_bash_file_completions(project_path: Path, raw: list[str]) -> list[str]:
+    completions: list[str] = []
+    for r in raw[:50]:
+        if not _bash_complete_candidate_inside(project_path, r):
+            continue
+        p = (project_path / r).resolve()
+        completions.append(r + "/" if p.is_dir() else r)
+    return completions
+
+
 def create_api_router(*, check_token, resolve_project_file):
     async def require_token(credentials: HTTPAuthorizationCredentials = Depends(_bearer)) -> str:
         if not check_token(credentials.credentials):
@@ -294,6 +321,8 @@ def create_api_router(*, check_token, resolve_project_file):
         completions: list[str] = []
         try:
             if "/" in prefix or prefix.startswith("."):
+                if not _bash_complete_prefix_allowed(prefix):
+                    return {"completions": [], "prefix": prefix, "from": word_start}
                 # Path completion — use compgen -f
                 proc = await asyncio.create_subprocess_exec(
                     "bash", "-c", f"compgen -f -- {prefix!r}",
@@ -303,10 +332,7 @@ def create_api_router(*, check_token, resolve_project_file):
                 )
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=3)
                 raw = stdout.decode(errors="replace").strip().splitlines()
-                # Append / for directories
-                for r in raw[:50]:
-                    p = project_path / r
-                    completions.append(r + "/" if p.is_dir() else r)
+                completions = _filter_bash_file_completions(project_path, raw)
             elif is_command_pos:
                 # Command completion — compgen -c (commands + builtins + aliases)
                 proc = await asyncio.create_subprocess_exec(
@@ -327,9 +353,7 @@ def create_api_router(*, check_token, resolve_project_file):
                 )
                 stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=3)
                 raw = stdout.decode(errors="replace").strip().splitlines()
-                for r in raw[:50]:
-                    p = project_path / r
-                    completions.append(r + "/" if p.is_dir() else r)
+                completions = _filter_bash_file_completions(project_path, raw)
         except (asyncio.TimeoutError, OSError):
             pass
 
