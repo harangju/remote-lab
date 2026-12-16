@@ -164,7 +164,7 @@ export function deleteConvo(convoId: string): Promise<void> {
   return request(`/convos/${convoId}`, { method: "DELETE" });
 }
 
-export function readFile(projectId: string, path: string): Promise<{ path: string; content: string }> {
+export function readFile(projectId: string, path: string): Promise<{ path: string; content: string; truncated?: boolean }> {
   return request(`/projects/${projectId}/file?path=${encodeURIComponent(path)}`);
 }
 

@@ -13,6 +13,7 @@ export interface PanelFile {
   path: string;
   content: string;
   language: string;
+  truncated?: boolean;
 }
 
 export interface PanelState {
@@ -175,7 +176,7 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
     navigatingRef.current = false;
 
     if (isPreviewOnlyPath(path)) {
-      setFile({ projectId, path, content: "", language: langFromPath(path) });
+      setFile({ projectId, path, content: "", language: langFromPath(path), truncated: false });
       originalContentRef.current = "";
       latestContentRef.current = "";
       setEditModeRaw(false);
@@ -188,17 +189,17 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
     readFile(projectId, path)
       .then((res) => {
         if (openRequestIdRef.current !== requestId) return;
-        setFile({ projectId, path: res.path, content: res.content, language: langFromPath(path) });
+        setFile({ projectId, path: res.path, content: res.content, language: langFromPath(path), truncated: !!res.truncated });
         originalContentRef.current = res.content;
         latestContentRef.current = res.content;
         setEditModeRaw(false);
         setDirty(false);
-        setSaveError(null);
+        setSaveError(res.truncated ? "File is over 200KB — open in your editor on disk to change it safely." : null);
         setExternalChange(false);
       })
       .catch((err) => {
         if (openRequestIdRef.current !== requestId) return;
-        setFile({ projectId, path, content: `Error: ${err.message}`, language: "text" });
+        setFile({ projectId, path, content: `Error: ${err.message}`, language: "text", truncated: false });
         originalContentRef.current = "";
         latestContentRef.current = "";
         setEditModeRaw(false);
@@ -228,6 +229,7 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
   }, []);
 
   const setEditMode = useCallback((on: boolean) => {
+    if (on && fileRef.current?.truncated) return;
     setEditModeRaw(on);
   }, []);
 
@@ -240,6 +242,10 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
   const saveFile = useCallback(async (content?: string) => {
     const currentFile = fileRef.current;
     if (!projectId || !currentFile) return;
+    if (currentFile.truncated) {
+      setSaveError("File is over 200KB — cannot save from the browser editor.");
+      throw new FileSaveConflictError("File is too large to edit safely in the browser.");
+    }
     const latestContent = content ?? latestContentRef.current;
     setSaving(true);
     try {
@@ -313,11 +319,11 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
       const res = await readFile(projectId, path);
       if (fileRef.current?.path !== path) return null;
       setFile((prev) => prev && prev.path === path
-        ? { ...prev, content: res.content, language: langFromPath(path) }
+        ? { ...prev, content: res.content, language: langFromPath(path), truncated: !!res.truncated }
         : prev);
       originalContentRef.current = res.content;
       latestContentRef.current = res.content;
-      setSaveError(null);
+      setSaveError(res.truncated ? "File is over 200KB — open in your editor on disk to change it safely." : null);
       setExternalChange(false);
       setDirty(false);
       return res.content;
@@ -350,13 +356,13 @@ export function usePanel(projectId: string | undefined): PanelState & PanelActio
       const res = await readFile(projectId, currentFile.path);
       if (openRequestIdRef.current !== requestId || fileRef.current?.path !== currentFile.path) return null;
       setFile((prev) => prev && prev.path === currentFile.path
-        ? { ...prev, content: res.content, language: langFromPath(currentFile.path) }
+        ? { ...prev, content: res.content, language: langFromPath(currentFile.path), truncated: !!res.truncated }
         : prev);
       originalContentRef.current = res.content;
       latestContentRef.current = res.content;
       setEditModeRaw(false);
       setDirty(false);
-      setSaveError(null);
+      setSaveError(res.truncated ? "File is over 200KB — open in your editor on disk to change it safely." : null);
       setExternalChange(false);
       return res.content;
     } catch (err: any) {

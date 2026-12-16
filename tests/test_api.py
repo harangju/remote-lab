@@ -94,6 +94,31 @@ def test_empty_updates_are_rejected(client, auth_headers, tmp_path: Path):
     assert patch_response.status_code == 400
 
 
+def test_large_file_read_marks_truncated_and_write_refuses_shrink(client, auth_headers, tmp_path: Path):
+    project = create_project(client, auth_headers, tmp_path)
+    project_id = project["id"]
+    project_path = tmp_path / "project"
+    big_path = project_path / "big.txt"
+    big_path.write_text("x" * 250_000)
+
+    read_response = client.get(
+        f"/api/projects/{project_id}/file",
+        headers=auth_headers,
+        params={"path": "big.txt"},
+    )
+    assert read_response.status_code == 200
+    body = read_response.json()
+    assert body["truncated"] is True
+    assert "--- truncated at 200KB ---" in body["content"]
+
+    write_response = client.post(
+        f"/api/projects/{project_id}/file",
+        headers=auth_headers,
+        json={"path": "big.txt", "content": body["content"]},
+    )
+    assert write_response.status_code == 409
+
+
 def test_conversation_pagination_endpoint(client, auth_headers, tmp_path: Path, storage_module):
     project = create_project(client, auth_headers, tmp_path)
     convo_response = client.post(

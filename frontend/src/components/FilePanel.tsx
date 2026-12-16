@@ -361,7 +361,7 @@ export function FilePanel({
   // Global keyboard shortcut: Cmd+. to start editing
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === "g" && !editMode && !previewFile) {
+      if ((e.metaKey || e.ctrlKey) && e.key === "g" && !editMode && !previewFile && !file.truncated) {
         e.preventDefault();
         onToggleEdit();
       }
@@ -435,6 +435,8 @@ export function FilePanel({
             <button onClick={handleSave} disabled={saving || !dirty} style={{ ...iconBtnActiveStyle, opacity: (saving || !dirty) ? 0.5 : 1, cursor: (saving || !dirty) ? "default" : "pointer" }} data-tooltip={saving ? "Saving..." : "Save (⌘S)"}><Save size={15} /></button>
             <button onClick={handleCancel} style={iconBtnDangerStyle} data-tooltip="Cancel edit (Esc)"><X size={16} /></button>
           </>
+        ) : file.truncated ? (
+          <span style={{ fontSize: "0.72rem", color: colors.textMuted, padding: "0 2px", flexShrink: 0 }} data-tooltip="File is over 200KB — edit on disk">Read-only</span>
         ) : (
           <button onClick={onToggleEdit} style={iconBtnStyle} data-tooltip="Edit file (⌘G)" onMouseEnter={hoverIn} onMouseLeave={hoverOut}><Pencil size={15} /></button>
         )}

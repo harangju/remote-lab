@@ -192,9 +192,11 @@ def create_api_router(*, check_token, resolve_project_file):
             content = target.read_text(errors="replace")
         except Exception as e:
             raise HTTPException(status_code=500, detail=str(e))
+        truncated = False
         if len(content) > 200_000:
             content = content[:200_000] + "\n\n--- truncated at 200KB ---"
-        return {"path": path, "content": content}
+            truncated = True
+        return {"path": path, "content": content, "truncated": truncated}
 
     def sanitize_upload_name(name: str) -> str:
         cleaned = Path(name).name.strip().replace("\x00", "")
@@ -219,6 +221,14 @@ def create_api_router(*, check_token, resolve_project_file):
         target = (project_path / body.path).resolve()
         if not str(target).startswith(str(project_path.resolve())):
             raise HTTPException(status_code=403, detail="Path traversal not allowed")
+        new_bytes = len(body.content.encode())
+        if target.is_file():
+            prev_size = target.stat().st_size
+            if prev_size > 200_000 and new_bytes < prev_size:
+                raise HTTPException(
+                    status_code=409,
+                    detail="File is too large to edit safely in the browser; refusing to save shorter content",
+                )
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(body.content)
