@@ -374,10 +374,23 @@ export function useChatSession(projectId?: string, convId?: string) {
           if (!data.run_id && data.message.startsWith("Voice input failed")) { setVoiceError(data.message); setVoiceUiActive(false); break; }
           if (data.run_id && activeRunIdRef.current && data.run_id !== activeRunIdRef.current) break;
           setError(data.message);
-          // Non-run errors (e.g. "Agent is still running") — clean up UI state.
+          // Non-run errors — clean up UI state unless a run is still active on the server.
           // Run errors are handled by the Done event with status="error"|"cancelled".
           if (!data.run_id) {
-            blocksRef.current = []; setStreamBlocks([]); setWaitingForModel(false); setBusy(false); setCurrentRunId(null);
+            if (data.message === "Agent is still running") {
+              setBusy(true);
+              setWaitingForModel(true);
+              syncPendingMessages((prev) => {
+                const rejected = prev[prev.length - 1];
+                if (rejected) {
+                  setMessages((msgs) => msgs.filter((m) => m.message_id !== rejected.message_id));
+                  return prev.slice(0, -1);
+                }
+                return prev;
+              });
+            } else {
+              blocksRef.current = []; setStreamBlocks([]); setWaitingForModel(false); setBusy(false); setCurrentRunId(null);
+            }
           }
           break;
       }
@@ -412,7 +425,8 @@ export function useChatSession(projectId?: string, convId?: string) {
   const stop = useCallback(() => {
     const ws = wsRef.current; const runId = activeRunIdRef.current;
     if (ws && ws.readyState === WebSocket.OPEN && runId) ws.send(JSON.stringify({ type: "stop", run_id: runId }));
-    setBusy(false); setWaitingForModel(false);
+    // Keep busy until the server sends done/cancelled — clearing early allows sendText
+    // while the run is still active and the server rejects the message (data loss).
   }, []);
 
   const handleToolApproval = useCallback(async (toolCallId: string, approved: boolean, scope: ApprovalScope = "once") => {
